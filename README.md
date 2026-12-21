@@ -8,17 +8,22 @@ Designed for FDM printing on a **Bambu Lab A1** (`0.4 mm` nozzle, `0.20 mm` laye
 
 ## Example Renders
 
-| WPA2/WPA3 Transition — English (`en`) | WPA2/WPA3 Transition — Português (`pt-br`) |
+| With Embedded NFC Cavity (`en`) | Without NFC Cavity (`--no-cavity`) |
 | :---: | :---: |
-| ![WPA2/WPA3 English](docs/images/wpa2_wpa3_top.png) | ![WPA2/WPA3 PT-BR](docs/images/wpa2_wpa3_ptbr_top.png) |
+| ![WPA2/WPA3 English with NFC](docs/images/wpa2_wpa3_top.png) | ![WPA2/WPA3 without NFC](docs/images/wpa2_wpa3_no_nfc_top.png) |
 
-| Isometric (Raised Relief + NFC Badge) | OWE Passwordless (Auto-Centered) |
+| Português (`--lang pt-br`) | Isometric (Raised Relief + NFC Badge) |
 | :---: | :---: |
-| ![WPA2/WPA3 Isometric](docs/images/wpa2_wpa3_iso.png) | ![OWE Top](docs/images/owe_top.png) |
+| ![WPA2/WPA3 PT-BR](docs/images/wpa2_wpa3_ptbr_top.png) | ![WPA2/WPA3 Isometric](docs/images/wpa2_wpa3_iso.png) |
 
-| WPA3 Long Password (Auto-Wrapped + V5 QR) | Internal NTAG215 Cavity Cross-Section |
+| OWE Passwordless (Auto-Centered) | WPA3 Long Password (Auto-Wrapped + V5 QR) |
 | :---: | :---: |
-| ![WPA3 Wrapped Top](docs/images/wpa3_wrapped_top.png) | ![Internal NFC Cavity Cross-Section](docs/images/cavity_section.png) |
+| ![OWE Top](docs/images/owe_top.png) | ![WPA3 Wrapped Top](docs/images/wpa3_wrapped_top.png) |
+
+### Internal NTAG215 Cavity Cross-Section
+Cutaway through the center of the QR code showing the `0.80 mm` bottom wall, `Ø26.10 × 0.60 mm` embedded NFC sticker pocket, `1.00 mm` roof, and `0.60 mm` raised relief:
+
+![Internal NFC Cavity Cross-Section](docs/images/cavity_section.png)
 
 *(The contactless wave badge `•))) TAP NFC` / `•))) APROXIME` is added automatically when the embedded NFC cavity is enabled, and replaced by a plain solid divider when `--no-cavity` is used.)*
 

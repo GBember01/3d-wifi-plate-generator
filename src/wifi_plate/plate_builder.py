@@ -417,13 +417,13 @@ def _build_contactless_wave_faces(z_height: float) -> Compound:
     """Build a crisp, 0.4 mm-nozzle-friendly contactless/NFC wave icon (dot + 3 arcs).
 
     Centered around (0, 0) on the XY plane at z_height.
-    Stroke width is 0.72 mm with >= 0.53 mm gaps for clean FDM extrusion.
+    Stroke width is 0.66 mm with >= 0.49 mm gaps for clean FDM extrusion (~5.3 mm tall).
     """
-    stroke = 0.72
+    stroke = 0.66
     half_w = stroke / 2.0
-    dot_r = 0.55
-    arc_radii = (1.60, 2.85, 4.10)
-    half_angle_rad = math.radians(42.0)
+    dot_r = 0.48
+    arc_radii = (1.50, 2.65, 3.80)
+    half_angle_rad = math.radians(38.0)
 
     def arc_ring_face(r_mid: float) -> Face:
         r_out = r_mid + half_w
@@ -548,7 +548,8 @@ def build_plate(
     # Optional NFC contactless wave badge embedded in the divider bar when cavity is enabled
     nfc_icon: Compound | None = None
     nfc_text: Compound | None = None
-    divider_band_h = plate.divider_height_mm
+    divider_top_half_h = plate.divider_height_mm / 2.0
+    divider_visual_bot_half_h = plate.divider_height_mm / 2.0
     if plate.embed_cavity:
         nfc_icon = _build_contactless_wave_faces(z0)
         nfc_text = Text(
@@ -557,10 +558,16 @@ def build_plate(
             font_path=label_font,
             align=(Align.CENTER, Align.CENTER),
         )
-        divider_band_h = max(
-            plate.divider_height_mm,
-            nfc_icon.bounding_box().size.Y,
-            nfc_text.bounding_box().size.Y,
+        # Keep full quiet zone above the tallest tip of the wave icon,
+        # while centering the lower text panel against the visual text/bar baseline.
+        divider_top_half_h = max(
+            plate.divider_height_mm / 2.0,
+            nfc_icon.bounding_box().size.Y / 2.0,
+            nfc_text.bounding_box().size.Y / 2.0,
+        )
+        divider_visual_bot_half_h = max(
+            plate.divider_height_mm / 2.0,
+            nfc_text.bounding_box().size.Y / 2.0,
         )
 
     # Vertical layout from top down inside the inner frame
@@ -598,9 +605,10 @@ def build_plate(
             cursor += pw_step if i < len(password_shapes) - 1 else h
 
     text_block_h = cursor
-    min_text_padding = 4.2
+    min_text_padding = 4.6
     required_lower_h = text_block_h + 2.0 * min_text_padding
-    required_plate_h = 2.0 * frame_margin + qr_section_h + divider_band_h + required_lower_h
+    divider_total_h = divider_top_half_h + divider_visual_bot_half_h
+    required_plate_h = 2.0 * frame_margin + qr_section_h + divider_total_h + required_lower_h
     plate_height_mm = max(plate.min_plate_height_mm, math.ceil(required_plate_h / 2.0) * 2.0)
 
     # Compute exact Y coordinates (plate centered at Y = 0)
@@ -610,11 +618,12 @@ def build_plate(
     qr_top_y = inner_top_y - quiet_y
     qr_center_y = qr_top_y - report.qr_size_mm / 2.0
     qr_bottom_y = qr_top_y - report.qr_size_mm
-    divider_y = qr_bottom_y - quiet_y - divider_band_h / 2.0
+    divider_y = qr_bottom_y - quiet_y - divider_top_half_h
 
-    # Center the text block vertically inside the lower panel (divider bottom -> inner_bot_y)
-    lower_top_y = divider_y - divider_band_h / 2.0
-    lower_center_y = (lower_top_y + inner_bot_y) / 2.0
+    # Optically center the text block between the visual bottom of the divider/NFC text
+    # and the inner bottom frame (slight +0.4 mm lift compensates for all-caps top vs descenders).
+    lower_top_y = divider_y - divider_visual_bot_half_h
+    lower_center_y = (lower_top_y + inner_bot_y) / 2.0 + 0.4
     text_block_top_y = lower_center_y + text_block_h / 2.0
 
     cavity_dia = tag.diameter_mm + plate.tag_diameter_clearance_mm
