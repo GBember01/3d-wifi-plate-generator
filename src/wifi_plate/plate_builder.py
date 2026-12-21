@@ -18,8 +18,11 @@ import segno
 from build123d import (
     Align,
     Axis,
+    Circle,
     Color,
     Compound,
+    Edge,
+    Face,
     Location,
     Locations,
     Part,
@@ -29,16 +32,19 @@ from build123d import (
     Solid,
     Text,
     Vector,
+    Wire,
     chamfer,
     export_step,
     export_stl,
     extrude,
+    make_face,
 )
 from build123d.build_enums import Mode
 from build123d.build_part import BuildPart
 from build123d.build_sketch import BuildSketch
 from build123d.objects_part import Cylinder
 
+from .i18n import Language, get_plate_strings
 from .qr_geometry import build_manifold_qr_faces, verify_qr_solids
 from .wifi_spec import (
     NFCTagSpec,
@@ -117,8 +123,10 @@ class PlateConfig:
     max_qr_version: int | None = None
 
     label_font_size_mm: float = 4.2
+    nfc_hint_font_size_mm: float = 3.6
     value_max_font_mm: float = 5.8
     value_min_font_mm: float = 4.4  # keeps strokes >= ~0.55 mm for 0.4 mm nozzle
+    language: Language = Language.EN
     label_font_path: str | None = None
     mono_font_path: str | None = None
 
@@ -405,6 +413,57 @@ def export_two_body_3mf(
     writer.WriteToFile(str(out_3mf_path))
 
 
+def _build_contactless_wave_faces(z_height: float) -> Compound:
+    """Build a crisp, 0.4 mm-nozzle-friendly contactless/NFC wave icon (dot + 3 arcs).
+
+    Centered around (0, 0) on the XY plane at z_height.
+    Stroke width is 0.72 mm with >= 0.53 mm gaps for clean FDM extrusion.
+    """
+    stroke = 0.72
+    half_w = stroke / 2.0
+    dot_r = 0.55
+    arc_radii = (1.60, 2.85, 4.10)
+    half_angle_rad = math.radians(42.0)
+
+    def arc_ring_face(r_mid: float) -> Face:
+        r_out = r_mid + half_w
+        r_in = r_mid - half_w
+        p_out_bot = Vector(r_out * math.cos(-half_angle_rad), r_out * math.sin(-half_angle_rad), z_height)
+        p_out_mid = Vector(r_out, 0.0, z_height)
+        p_out_top = Vector(r_out * math.cos(half_angle_rad), r_out * math.sin(half_angle_rad), z_height)
+        p_in_top = Vector(r_in * math.cos(half_angle_rad), r_in * math.sin(half_angle_rad), z_height)
+        p_in_mid = Vector(r_in, 0.0, z_height)
+        p_in_bot = Vector(r_in * math.cos(-half_angle_rad), r_in * math.sin(-half_angle_rad), z_height)
+
+        # Rounded end-caps at top and bottom of each arc
+        c_top = Vector(r_mid * math.cos(half_angle_rad), r_mid * math.sin(half_angle_rad), z_height)
+        c_bot = Vector(r_mid * math.cos(-half_angle_rad), r_mid * math.sin(-half_angle_rad), z_height)
+        cap_top_mid = c_top + Vector(-math.sin(half_angle_rad) * half_w, math.cos(half_angle_rad) * half_w, 0.0)
+        cap_bot_mid = c_bot + Vector(-math.sin(half_angle_rad) * half_w, -math.cos(half_angle_rad) * half_w, 0.0)
+
+        wire = Wire(
+            [
+                Edge.make_three_point_arc(p_out_bot, p_out_mid, p_out_top),
+                Edge.make_three_point_arc(p_out_top, cap_top_mid, p_in_top),
+                Edge.make_three_point_arc(p_in_top, p_in_mid, p_in_bot),
+                Edge.make_three_point_arc(p_in_bot, cap_bot_mid, p_out_bot),
+            ]
+        )
+        return make_face(wire)
+
+    with BuildSketch(Plane.XY.offset(z_height)) as dot_sk:
+        Circle(dot_r)
+
+    faces: list[Face] = list(dot_sk.sketch.faces())
+    for r in arc_radii:
+        faces.append(arc_ring_face(r))
+
+    icon = Compound(children=faces)
+    bb = icon.bounding_box()
+    # Center icon at (0, 0) in XY
+    return icon.move(Location((-(bb.min.X + bb.max.X) / 2.0, -(bb.min.Y + bb.max.Y) / 2.0, 0.0)))
+
+
 def build_plate(
     wifi: WifiConfig,
     tag: NFCTagSpec,
@@ -467,16 +526,17 @@ def build_plate(
             field_name="Password",
         )
 
-    # Render labels ("WI-FI" centered; optional "PASSWORD" centered)
+    # Render localized labels ("WI-FI" centered; optional "PASSWORD" / "SENHA" centered)
+    strings = get_plate_strings(plate.language)
     wifi_label = Text(
-        "WI-FI",
+        strings.wifi_header,
         font_size=plate.label_font_size_mm,
         font_path=label_font,
         align=(Align.CENTER, Align.CENTER),
     )
     pw_label = (
         Text(
-            "PASSWORD",
+            strings.password_label,
             font_size=plate.label_font_size_mm * 0.90,
             font_path=label_font,
             align=(Align.CENTER, Align.CENTER),
@@ -484,6 +544,24 @@ def build_plate(
         if password_shapes
         else None
     )
+
+    # Optional NFC contactless wave badge embedded in the divider bar when cavity is enabled
+    nfc_icon: Compound | None = None
+    nfc_text: Compound | None = None
+    divider_band_h = plate.divider_height_mm
+    if plate.embed_cavity:
+        nfc_icon = _build_contactless_wave_faces(z0)
+        nfc_text = Text(
+            strings.nfc_hint,
+            font_size=plate.nfc_hint_font_size_mm,
+            font_path=label_font,
+            align=(Align.CENTER, Align.CENTER),
+        )
+        divider_band_h = max(
+            plate.divider_height_mm,
+            nfc_icon.bounding_box().size.Y,
+            nfc_text.bounding_box().size.Y,
+        )
 
     # Vertical layout from top down inside the inner frame
     frame_margin = plate.frame_inset_mm + plate.frame_width_mm
@@ -522,7 +600,7 @@ def build_plate(
     text_block_h = cursor
     min_text_padding = 4.2
     required_lower_h = text_block_h + 2.0 * min_text_padding
-    required_plate_h = 2.0 * frame_margin + qr_section_h + plate.divider_height_mm + required_lower_h
+    required_plate_h = 2.0 * frame_margin + qr_section_h + divider_band_h + required_lower_h
     plate_height_mm = max(plate.min_plate_height_mm, math.ceil(required_plate_h / 2.0) * 2.0)
 
     # Compute exact Y coordinates (plate centered at Y = 0)
@@ -532,10 +610,10 @@ def build_plate(
     qr_top_y = inner_top_y - quiet_y
     qr_center_y = qr_top_y - report.qr_size_mm / 2.0
     qr_bottom_y = qr_top_y - report.qr_size_mm
-    divider_y = qr_bottom_y - quiet_y - plate.divider_height_mm / 2.0
+    divider_y = qr_bottom_y - quiet_y - divider_band_h / 2.0
 
     # Center the text block vertically inside the lower panel (divider bottom -> inner_bot_y)
-    lower_top_y = divider_y - plate.divider_height_mm / 2.0
+    lower_top_y = divider_y - divider_band_h / 2.0
     lower_center_y = (lower_top_y + inner_bot_y) / 2.0
     text_block_top_y = lower_center_y + text_block_h / 2.0
 
@@ -588,10 +666,36 @@ def build_plate(
         RectangleRounded(inner_w, inner_h, inner_r, mode=Mode.SUBTRACT)
     solids.extend(extrude(frame_sk.sketch, amount=graphic_h).solids())
 
-    with BuildSketch(Plane.XY.offset(z0)) as div_sk:
-        with Locations([(0.0, divider_y)]):
-            SlotOverall(plate.divider_width_mm, plate.divider_height_mm)
-    solids.extend(extrude(div_sk.sketch, amount=graphic_h).solids())
+    if plate.embed_cavity and nfc_icon is not None and nfc_text is not None:
+        # Split divider with centered contactless wave icon + localized NFC hint
+        icon_w = nfc_icon.bounding_box().size.X
+        text_w = nfc_text.bounding_box().size.X
+        icon_text_gap = 2.0
+        badge_w = icon_w + icon_text_gap + text_w
+        badge_left_x = -badge_w / 2.0
+
+        icon_cx = badge_left_x + icon_w / 2.0
+        text_cx = badge_left_x + icon_w + icon_text_gap + text_w / 2.0
+
+        moved_icon = nfc_icon.move(Location((icon_cx, divider_y, 0.0)))
+        moved_hint = nfc_text.move(Location((text_cx, divider_y, z0)))
+        solids.extend(extrude(moved_icon, amount=graphic_h).solids())
+        solids.extend(extrude(moved_hint, amount=graphic_h).solids())
+
+        badge_pad = 3.2
+        half_div = plate.divider_width_mm / 2.0
+        seg_w = half_div - (badge_w / 2.0 + badge_pad)
+        if seg_w >= 4.0:
+            seg_cx = badge_w / 2.0 + badge_pad + seg_w / 2.0
+            with BuildSketch(Plane.XY.offset(z0)) as div_sk:
+                with Locations([(-seg_cx, divider_y), (seg_cx, divider_y)]):
+                    SlotOverall(seg_w, plate.divider_height_mm)
+            solids.extend(extrude(div_sk.sketch, amount=graphic_h).solids())
+    else:
+        with BuildSketch(Plane.XY.offset(z0)) as div_sk:
+            with Locations([(0.0, divider_y)]):
+                SlotOverall(plate.divider_width_mm, plate.divider_height_mm)
+        solids.extend(extrude(div_sk.sketch, amount=graphic_h).solids())
 
     qr = segno.make(report.qr_payload, error=wifi.error_correction.upper())
     matrix = [[bool(c) for c in row] for row in qr.matrix]

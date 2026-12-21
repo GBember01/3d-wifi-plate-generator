@@ -8,24 +8,26 @@ Designed for FDM printing on a **Bambu Lab A1** (`0.4 mm` nozzle, `0.20 mm` laye
 
 ## Example Renders
 
-| WPA2/WPA3 Transition (Top) | WPA2/WPA3 Transition (Isometric) |
+| WPA2/WPA3 Transition — English (`en`) | WPA2/WPA3 Transition — Português (`pt-br`) |
 | :---: | :---: |
-| ![WPA2/WPA3 Top](docs/images/wpa2_wpa3_top.png) | ![WPA2/WPA3 Isometric](docs/images/wpa2_wpa3_iso.png) |
+| ![WPA2/WPA3 English](docs/images/wpa2_wpa3_top.png) | ![WPA2/WPA3 PT-BR](docs/images/wpa2_wpa3_ptbr_top.png) |
 
-| OWE / Passwordless (Auto-Centered) | WPA3 Long Password (Auto-Wrapped + V5 QR) |
+| Isometric (Raised Relief + NFC Badge) | OWE Passwordless (Auto-Centered) |
 | :---: | :---: |
-| ![OWE Top](docs/images/owe_top.png) | ![WPA3 Wrapped Top](docs/images/wpa3_wrapped_top.png) |
+| ![WPA2/WPA3 Isometric](docs/images/wpa2_wpa3_iso.png) | ![OWE Top](docs/images/owe_top.png) |
 
-### Internal NTAG215 Cavity Cross-Section
-Cutaway through the center of the QR code showing the `0.80 mm` bottom wall, `Ø26.10 × 0.60 mm` embedded NFC sticker pocket, `1.00 mm` roof, and `0.60 mm` raised relief:
+| WPA3 Long Password (Auto-Wrapped + V5 QR) | Internal NTAG215 Cavity Cross-Section |
+| :---: | :---: |
+| ![WPA3 Wrapped Top](docs/images/wpa3_wrapped_top.png) | ![Internal NFC Cavity Cross-Section](docs/images/cavity_section.png) |
 
-![Internal NFC Cavity Cross-Section](docs/images/cavity_section.png)
+*(The contactless wave badge `•))) TAP NFC` / `•))) APROXIME` is added automatically when the embedded NFC cavity is enabled, and replaced by a plain solid divider when `--no-cavity` is used.)*
 
 ---
 
 ## Features
 
 - **Interactive-first workflow (zero shell-history leakage):** Running `uv run wifi-plate` launches a guided wizard with hidden password input (`getpass`) + confirmation, per-field validation, and redacted console summaries so SSIDs and passwords never land in bash history
+- **Automatic NFC indicator & localization (`en` / `pt-br`):** Adds a crisp contactless wave icon + localized tap cue (`TAP NFC` / `APROXIME`) in the divider whenever an NFC cavity is included (omitted with `--no-cavity`), and localizes plaque labels (`PASSWORD` / `SENHA`)
 - **6 Wi-Fi security modes:** `wpa2`, `wpa3`, `wpa2-wpa3` (transition), `open`, `owe`, and `owe-transition`
 - **Strict spec & capacity validation:**
   - Enforces IEEE 802.11 SSID (1–32 UTF-8 bytes) and mode-specific password rules (8–63 ASCII / 64 hex for WPA2 & transition, 1–63 UTF-8 bytes for WPA3-SAE, forbidden for Open/OWE/OWE-Transition)
@@ -86,8 +88,13 @@ Example interactive walkthrough:
   Confirm password:
   Hidden SSID? [y/N]:
 
-3. Hardware & Output Options
-  Current: NTAG215 Ø25mm×0.3mm | 0.2mm layers | EC-M | STL+3MF+STEP -> out/
+3. Plaque Language
+  *[1] en      English (WI-FI / PASSWORD / TAP NFC)
+   [2] pt-br   Português (Brasil) (WI-FI / SENHA / APROXIME)
+  Plaque language [1-2] (default: 1): 1
+
+4. Hardware & Output Options
+  Current: Lang=en | NTAG215 Ø25mm×0.3mm | 0.2mm layers | EC-M | STL+3MF+STEP -> out/
   Customize tag, plate, or output options? [y/N]:
 
 Proceed? [B]uild 3D models / [C]heck only (exit) / [R]e-enter (default: B): B
@@ -99,7 +106,7 @@ CLI flags remain available for automation or quick Open/OWE runs. If you omit `-
 
 ```bash
 # Prompts securely for password (not saved in shell history)
-uv run wifi-plate --ssid "CobaltMesh-5G" --security wpa2-wpa3 --preview
+uv run wifi-plate --ssid "CobaltMesh-5G" --security wpa2-wpa3 --lang pt-br --preview
 
 # Read password from stdin (useful for password managers / scripts)
 pass show home/wifi | head -n1 | uv run wifi-plate \
@@ -124,6 +131,7 @@ uv run wifi-plate --ssid "GuestLounge-OWE" --security owe --check-only
 | `-p`, `--password` | prompt | Password (prefer interactive mode or `--password-stdin`) |
 | `--password-stdin` | `false` | Read password from first line of stdin (avoids shell history) |
 | `--hidden` | `false` | Mark SSID hidden (`H:true`; disallowed on `owe-transition`) |
+| `-l`, `--lang` | `en` | Plaque text language: `en` or `pt-br` |
 | `-e`, `--error-correction` | `M` | QR error correction level: `L`, `M`, `Q`, `H` |
 | `--max-qr-version` | auto | Optional cap on QR version (`1`–`10`) |
 | `--tag` | `ntag215` | NFC chip preset for memory checks (`ntag213`, `ntag215`, `ntag216`) |
@@ -131,6 +139,8 @@ uv run wifi-plate --ssid "GuestLounge-OWE" --security owe --check-only
 | `--tag-thickness` | `0.30` | Estimated sticker thickness (incl. IC bump) in mm |
 | `--no-cavity` | `false` | Solid base plate without an NFC cavity |
 | `--layer-height` | `0.20` | Target FDM layer height in mm |
+| `--label-font` | auto | Optional path to bold sans-serif TTF/OTF font |
+| `--mono-font` | auto | Optional path to bold monospace TTF/OTF font |
 | `--out-dir` | `out` | Output directory |
 | `--no-step` | `false` | Skip `.step` export for faster builds |
 | `--preview` | `false` | Render top & isometric PNG previews via OpenSCAD |

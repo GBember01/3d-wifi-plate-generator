@@ -8,8 +8,9 @@ import unittest
 from unittest.mock import patch
 
 from wifi_plate.cli import main as cli_main
+from wifi_plate.i18n import Language, get_plate_strings
 from wifi_plate.interactive import run_interactive
-from wifi_plate.wifi_spec import SecurityMode
+from wifi_plate.wifi_spec import SecurityMode, WifiValidationError
 
 
 class InteractiveModeTests(unittest.TestCase):
@@ -18,6 +19,7 @@ class InteractiveModeTests(unittest.TestCase):
             "CobaltMesh-5G",  # SSID
             "",               # Security default (1 = wpa2-wpa3)
             "",               # Hidden? default N
+            "",               # Language default (1 = en)
             "",               # Customize? default N
             "c",              # Check only
         ])
@@ -33,6 +35,7 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertIs(session.wifi.security, SecurityMode.WPA2_WPA3)
         self.assertEqual(session.wifi.password, "k7!vR#9;pQ~2&mX:4$")
         self.assertFalse(session.wifi.hidden)
+        self.assertIs(session.plate.language, Language.EN)
         self.assertTrue(session.check_only)
         self.assertEqual(session.tag.name, "NTAG215")
 
@@ -40,6 +43,7 @@ class InteractiveModeTests(unittest.TestCase):
         inputs = iter([
             "LobbyGuest",  # SSID
             "5",           # owe-transition
+            "2",           # pt-br
             "",            # Customize? default N
             "",            # Proceed default Build
         ])
@@ -50,6 +54,7 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertIs(session.wifi.security, SecurityMode.OWE_TRANSITION)
         self.assertIsNone(session.wifi.password)
         self.assertFalse(session.wifi.hidden)
+        self.assertIs(session.plate.language, Language.PT_BR)
         self.assertFalse(session.check_only)
 
     def test_validation_retry_on_bad_ssid_and_password_mismatch(self) -> None:
@@ -59,6 +64,7 @@ class InteractiveModeTests(unittest.TestCase):
             "ValidNet",      # Valid SSID
             "3",             # wpa2
             "y",             # Hidden = yes
+            "pt-br",         # Language by name
             "y",             # Customize = yes
             "y",             # Cavity = yes
             "2",             # NTAG213
@@ -90,6 +96,7 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertIs(session.wifi.security, SecurityMode.WPA2)
         self.assertEqual(session.wifi.password, "GoodPass!99")
         self.assertTrue(session.wifi.hidden)
+        self.assertIs(session.plate.language, Language.PT_BR)
         self.assertEqual(session.tag.name, "NTAG213")
         self.assertEqual(session.wifi.error_correction, "L")
         self.assertEqual(session.plate.max_qr_version, 4)
@@ -97,6 +104,17 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertEqual(session.basename, "my_plate")
         self.assertFalse(session.export_step)
         self.assertTrue(session.preview)
+
+    def test_language_parsing_and_strings(self) -> None:
+        self.assertIs(Language.parse("en"), Language.EN)
+        self.assertIs(Language.parse("PT_BR"), Language.PT_BR)
+        self.assertIs(Language.parse("portugues"), Language.PT_BR)
+        self.assertEqual(get_plate_strings(Language.EN).password_label, "PASSWORD")
+        self.assertEqual(get_plate_strings(Language.EN).nfc_hint, "TAP NFC")
+        self.assertEqual(get_plate_strings(Language.PT_BR).password_label, "SENHA")
+        self.assertEqual(get_plate_strings(Language.PT_BR).nfc_hint, "APROXIME")
+        with self.assertRaises(WifiValidationError):
+            Language.parse("klingon")
 
     def test_cli_password_stdin_redacts_output(self) -> None:
         buf = io.StringIO()

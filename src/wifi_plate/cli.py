@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sys
 
+from .i18n import Language
 from .interactive import prompt_password_secure, run_interactive
 from .plate_builder import BuildResult, PlateConfig, build_plate, render_previews
 from .wifi_spec import (
@@ -138,6 +139,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--hidden", action="store_true", help="Mark SSID as hidden (H:true)")
     p.add_argument(
+        "-l",
+        "--lang",
+        default="en",
+        help="Plaque text language: en (default) or pt-br",
+    )
+    p.add_argument(
         "--error-correction",
         "-e",
         default="M",
@@ -253,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
     use_interactive = args.interactive or (args.ssid is None and args.security is None)
 
     try:
+        language = Language.parse(args.lang)
+
         if use_interactive:
             default_sec = (
                 SecurityMode.parse(args.security)
@@ -263,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
                 default_ssid=args.ssid,
                 default_security=default_sec,
                 default_hidden=args.hidden,
+                default_language=language,
                 default_ec=args.error_correction.upper(),
                 default_tag_preset=args.tag,
                 default_tag_diameter=args.tag_diameter,
@@ -348,6 +358,7 @@ def main(argv: list[str] | None = None) -> int:
             embed_cavity=not args.no_cavity,
             min_qr_module_mm=args.min_module,
             max_qr_version=args.max_qr_version,
+            language=language,
             label_font_path=args.label_font,
             mono_font_path=args.mono_font,
         )

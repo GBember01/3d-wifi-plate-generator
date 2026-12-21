@@ -7,6 +7,7 @@ import getpass
 from pathlib import Path
 from typing import Callable
 
+from .i18n import Language
 from .plate_builder import PlateConfig
 from .wifi_spec import (
     NFCTagSpec,
@@ -35,6 +36,11 @@ _TAG_MENU: list[tuple[str, str]] = [
     ("ntag215", "NTAG215 — 504 bytes user memory (default)"),
     ("ntag213", "NTAG213 — 144 bytes user memory"),
     ("ntag216", "NTAG216 — 888 bytes user memory"),
+]
+
+_LANG_MENU: list[tuple[Language, str]] = [
+    (Language.EN, "English (WI-FI / PASSWORD / TAP NFC)"),
+    (Language.PT_BR, "Português (Brasil) (WI-FI / SENHA / APROXIME)"),
 ]
 
 
@@ -178,6 +184,25 @@ def _prompt_tag_preset(default: str, input_fn: InputFn) -> str:
         print(f"  Enter 1-{len(_TAG_MENU)} or ntag213/ntag215/ntag216.")
 
 
+def _prompt_language(default: Language, input_fn: InputFn) -> Language:
+    default_idx = next(
+        (i + 1 for i, (lang, _) in enumerate(_LANG_MENU) if lang is default), 1
+    )
+    for idx, (lang, desc) in enumerate(_LANG_MENU, start=1):
+        marker = "*" if idx == default_idx else " "
+        print(f"  {marker}[{idx}] {lang.value:<7} {desc}")
+    while True:
+        raw = input_fn(f"  Plaque language [1-{len(_LANG_MENU)}] (default: {default_idx}): ").strip()
+        if not raw:
+            return _LANG_MENU[default_idx - 1][0]
+        if raw.isdigit() and 1 <= int(raw) <= len(_LANG_MENU):
+            return _LANG_MENU[int(raw) - 1][0]
+        try:
+            return Language.parse(raw)
+        except WifiValidationError:
+            print(f"  Enter 1-{len(_LANG_MENU)}, 'en', or 'pt-br'.")
+
+
 def _prompt_ec(default: str, input_fn: InputFn) -> str:
     while True:
         raw = input_fn(f"  QR error correction [L/M/Q/H] (default: {default}): ").strip().upper()
@@ -193,6 +218,7 @@ def run_interactive(
     default_ssid: str | None = None,
     default_security: SecurityMode = SecurityMode.WPA2_WPA3,
     default_hidden: bool = False,
+    default_language: Language = Language.EN,
     default_ec: str = "M",
     default_tag_preset: str = "ntag215",
     default_tag_diameter: float = 25.0,
@@ -222,6 +248,7 @@ def run_interactive(
     ssid_hint = default_ssid
     security_hint = default_security
     hidden_hint = default_hidden
+    language = default_language
     ec = default_ec.upper()
     tag_preset = default_tag_preset.lower()
     tag_diameter = default_tag_diameter
@@ -259,7 +286,10 @@ def run_interactive(
             hidden = _prompt_yes_no("  Hidden SSID?", default=hidden_hint, input_fn=input_fn)
             hidden_hint = hidden
 
-        print("\n3. Hardware & Output Options")
+        print("\n3. Plaque Language")
+        language = _prompt_language(language, input_fn)
+
+        print("\n4. Hardware & Output Options")
         cavity_summary = (
             f"{tag_preset.upper()} Ø{tag_diameter:g}mm×{tag_thickness:g}mm"
             if embed_cavity
@@ -269,8 +299,8 @@ def run_interactive(
         if preview:
             formats_summary += "+PNG"
         print(
-            f"  Current: {cavity_summary} | {layer_height:g}mm layers | EC-{ec} | "
-            f"{formats_summary} -> {out_dir}/"
+            f"  Current: Lang={language.value} | {cavity_summary} | {layer_height:g}mm layers | "
+            f"EC-{ec} | {formats_summary} -> {out_dir}/"
         )
         if _prompt_yes_no("  Customize tag, plate, or output options?", default=False, input_fn=input_fn):
             embed_cavity = _prompt_yes_no(
@@ -336,6 +366,7 @@ def run_interactive(
             embed_cavity=embed_cavity,
             min_qr_module_mm=min_module,
             max_qr_version=max_qr_version,
+            language=language,
             label_font_path=default_label_font,
             mono_font_path=default_mono_font,
         )
