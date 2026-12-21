@@ -18,7 +18,6 @@ import segno
 from build123d import (
     Align,
     Axis,
-    Circle,
     Color,
     Compound,
     Edge,
@@ -413,55 +412,46 @@ def export_two_body_3mf(
     writer.WriteToFile(str(out_3mf_path))
 
 
-def _build_contactless_wave_faces(z_height: float) -> Compound:
-    """Build a crisp, 0.4 mm-nozzle-friendly contactless/NFC wave icon (dot + 3 arcs).
+def _build_wave_wing_faces(z_height: float, side: int = 1) -> Compound:
+    """Build a crisp contactless/NFC wave wing (2 concentric outward arcs).
 
-    Centered around (0, 0) on the XY plane at z_height.
-    Stroke width is 0.66 mm with >= 0.49 mm gaps for clean FDM extrusion (~5.3 mm tall).
+    `side=+1` faces right `))`, `side=-1` faces left `((`.
+    Stroke width is 0.68 mm with 0.54 mm gap for reliable 0.4 mm nozzle extrusion.
+    Centered vertically at Y = 0, with inner bounding edge at X = 0 (for side=+1)
+    or outer/inner edge mirrored cleanly (for side=-1).
     """
-    stroke = 0.66
+    stroke = 0.68
     half_w = stroke / 2.0
-    dot_r = 0.48
-    arc_radii = (1.50, 2.65, 3.80)
-    half_angle_rad = math.radians(38.0)
+    arc_radii = (1.85, 3.07)  # gap = 3.07 - 0.34 - (1.85 + 0.34) = 0.54 mm
+    half_angle_rad = math.radians(40.0)
 
     def arc_ring_face(r_mid: float) -> Face:
         r_out = r_mid + half_w
         r_in = r_mid - half_w
-        p_out_bot = Vector(r_out * math.cos(-half_angle_rad), r_out * math.sin(-half_angle_rad), z_height)
-        p_out_mid = Vector(r_out, 0.0, z_height)
-        p_out_top = Vector(r_out * math.cos(half_angle_rad), r_out * math.sin(half_angle_rad), z_height)
-        p_in_top = Vector(r_in * math.cos(half_angle_rad), r_in * math.sin(half_angle_rad), z_height)
-        p_in_mid = Vector(r_in, 0.0, z_height)
-        p_in_bot = Vector(r_in * math.cos(-half_angle_rad), r_in * math.sin(-half_angle_rad), z_height)
+        p_out_bot = Vector(side * r_out * math.cos(-half_angle_rad), r_out * math.sin(-half_angle_rad), z_height)
+        p_out_mid = Vector(side * r_out, 0.0, z_height)
+        p_out_top = Vector(side * r_out * math.cos(half_angle_rad), r_out * math.sin(half_angle_rad), z_height)
+        p_in_top = Vector(side * r_in * math.cos(half_angle_rad), r_in * math.sin(half_angle_rad), z_height)
+        p_in_mid = Vector(side * r_in, 0.0, z_height)
+        p_in_bot = Vector(side * r_in * math.cos(-half_angle_rad), r_in * math.sin(-half_angle_rad), z_height)
 
-        # Rounded end-caps at top and bottom of each arc
-        c_top = Vector(r_mid * math.cos(half_angle_rad), r_mid * math.sin(half_angle_rad), z_height)
-        c_bot = Vector(r_mid * math.cos(-half_angle_rad), r_mid * math.sin(-half_angle_rad), z_height)
-        cap_top_mid = c_top + Vector(-math.sin(half_angle_rad) * half_w, math.cos(half_angle_rad) * half_w, 0.0)
-        cap_bot_mid = c_bot + Vector(-math.sin(half_angle_rad) * half_w, -math.cos(half_angle_rad) * half_w, 0.0)
+        c_top = Vector(side * r_mid * math.cos(half_angle_rad), r_mid * math.sin(half_angle_rad), z_height)
+        c_bot = Vector(side * r_mid * math.cos(-half_angle_rad), r_mid * math.sin(-half_angle_rad), z_height)
+        cap_top_mid = c_top + Vector(-side * math.sin(half_angle_rad) * half_w, math.cos(half_angle_rad) * half_w, 0.0)
+        cap_bot_mid = c_bot + Vector(-side * math.sin(half_angle_rad) * half_w, -math.cos(half_angle_rad) * half_w, 0.0)
 
-        wire = Wire(
-            [
-                Edge.make_three_point_arc(p_out_bot, p_out_mid, p_out_top),
-                Edge.make_three_point_arc(p_out_top, cap_top_mid, p_in_top),
-                Edge.make_three_point_arc(p_in_top, p_in_mid, p_in_bot),
-                Edge.make_three_point_arc(p_in_bot, cap_bot_mid, p_out_bot),
-            ]
-        )
-        return make_face(wire)
+        edges = [
+            Edge.make_three_point_arc(p_out_bot, p_out_mid, p_out_top),
+            Edge.make_three_point_arc(p_out_top, cap_top_mid, p_in_top),
+            Edge.make_three_point_arc(p_in_top, p_in_mid, p_in_bot),
+            Edge.make_three_point_arc(p_in_bot, cap_bot_mid, p_out_bot),
+        ]
+        return make_face(Wire(edges))
 
-    with BuildSketch(Plane.XY.offset(z_height)) as dot_sk:
-        Circle(dot_r)
-
-    faces: list[Face] = list(dot_sk.sketch.faces())
-    for r in arc_radii:
-        faces.append(arc_ring_face(r))
-
-    icon = Compound(children=faces)
-    bb = icon.bounding_box()
-    # Center icon at (0, 0) in XY
-    return icon.move(Location((-(bb.min.X + bb.max.X) / 2.0, -(bb.min.Y + bb.max.Y) / 2.0, 0.0)))
+    wing = Compound(children=[arc_ring_face(r) for r in arc_radii])
+    bb = wing.bounding_box()
+    # Center wing at (0, 0) in XY so left/right placement is perfectly symmetric
+    return wing.move(Location((-(bb.min.X + bb.max.X) / 2.0, -(bb.min.Y + bb.max.Y) / 2.0, 0.0)))
 
 
 def build_plate(
@@ -545,24 +535,26 @@ def build_plate(
         else None
     )
 
-    # Optional NFC contactless wave badge embedded in the divider bar when cavity is enabled
-    nfc_icon: Compound | None = None
+    # Optional symmetrical NFC contactless badge embedded in the divider bar when cavity is enabled
+    nfc_left_wing: Compound | None = None
+    nfc_right_wing: Compound | None = None
     nfc_text: Compound | None = None
     divider_top_half_h = plate.divider_height_mm / 2.0
     divider_visual_bot_half_h = plate.divider_height_mm / 2.0
     if plate.embed_cavity:
-        nfc_icon = _build_contactless_wave_faces(z0)
+        nfc_left_wing = _build_wave_wing_faces(z0, side=-1)
+        nfc_right_wing = _build_wave_wing_faces(z0, side=+1)
         nfc_text = Text(
             strings.nfc_hint,
             font_size=plate.nfc_hint_font_size_mm,
             font_path=label_font,
             align=(Align.CENTER, Align.CENTER),
         )
-        # Keep full quiet zone above the tallest tip of the wave icon,
+        # Keep full quiet zone above the tallest tip of the wave arcs,
         # while centering the lower text panel against the visual text/bar baseline.
         divider_top_half_h = max(
             plate.divider_height_mm / 2.0,
-            nfc_icon.bounding_box().size.Y / 2.0,
+            nfc_right_wing.bounding_box().size.Y / 2.0,
             nfc_text.bounding_box().size.Y / 2.0,
         )
         divider_visual_bot_half_h = max(
@@ -675,27 +667,31 @@ def build_plate(
         RectangleRounded(inner_w, inner_h, inner_r, mode=Mode.SUBTRACT)
     solids.extend(extrude(frame_sk.sketch, amount=graphic_h).solids())
 
-    if plate.embed_cavity and nfc_icon is not None and nfc_text is not None:
-        # Split divider with centered contactless wave icon + localized NFC hint
-        icon_w = nfc_icon.bounding_box().size.X
+    if (
+        plate.embed_cavity
+        and nfc_left_wing is not None
+        and nfc_right_wing is not None
+        and nfc_text is not None
+    ):
+        # Split divider with centered NFC text flanked symmetrically by (( and )) wave wings
+        wing_w = nfc_right_wing.bounding_box().size.X
         text_w = nfc_text.bounding_box().size.X
-        icon_text_gap = 2.0
-        badge_w = icon_w + icon_text_gap + text_w
-        badge_left_x = -badge_w / 2.0
+        wing_gap = 2.0
+        wing_cx = text_w / 2.0 + wing_gap + wing_w / 2.0
+        badge_half_w = text_w / 2.0 + wing_gap + wing_w
 
-        icon_cx = badge_left_x + icon_w / 2.0
-        text_cx = badge_left_x + icon_w + icon_text_gap + text_w / 2.0
-
-        moved_icon = nfc_icon.move(Location((icon_cx, divider_y, 0.0)))
-        moved_hint = nfc_text.move(Location((text_cx, divider_y, z0)))
-        solids.extend(extrude(moved_icon, amount=graphic_h).solids())
+        moved_hint = nfc_text.move(Location((0.0, divider_y, z0)))
+        moved_left = nfc_left_wing.move(Location((-wing_cx, divider_y, 0.0)))
+        moved_right = nfc_right_wing.move(Location((wing_cx, divider_y, 0.0)))
         solids.extend(extrude(moved_hint, amount=graphic_h).solids())
+        solids.extend(extrude(moved_left, amount=graphic_h).solids())
+        solids.extend(extrude(moved_right, amount=graphic_h).solids())
 
-        badge_pad = 3.2
+        badge_pad = 3.0
         half_div = plate.divider_width_mm / 2.0
-        seg_w = half_div - (badge_w / 2.0 + badge_pad)
+        seg_w = half_div - (badge_half_w + badge_pad)
         if seg_w >= 4.0:
-            seg_cx = badge_w / 2.0 + badge_pad + seg_w / 2.0
+            seg_cx = badge_half_w + badge_pad + seg_w / 2.0
             with BuildSketch(Plane.XY.offset(z0)) as div_sk:
                 with Locations([(-seg_cx, divider_y), (seg_cx, divider_y)]):
                     SlotOverall(seg_w, plate.divider_height_mm)

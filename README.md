@@ -25,7 +25,7 @@ Cutaway through the center of the QR code showing the `0.80 mm` bottom wall, `Ø
 
 ![Internal NFC Cavity Cross-Section](docs/images/cavity_section.png)
 
-*(The contactless wave badge `•))) TAP NFC` / `•))) APROXIME` is added automatically when the embedded NFC cavity is enabled, and replaced by a plain solid divider when `--no-cavity` is used.)*
+*(The symmetrical contactless wave badge `(( TAP NFC ))` / `(( APROXIME ))` is added automatically when the embedded NFC cavity is enabled, and replaced by a plain solid divider when `--no-cavity` is used.)*
 
 ---
 
