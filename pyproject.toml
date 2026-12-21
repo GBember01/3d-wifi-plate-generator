@@ -1,0 +1,19 @@
+[project]
+name = "qrcode"
+version = "0.2.0"
+description = "Parametric 3D-printable Wi-Fi QR + embedded NFC tag plaque generator"
+requires-python = ">=3.12"
+dependencies = [
+    "build123d>=0.15.0",
+    "segno>=1.6.6",
+]
+
+[project.scripts]
+wifi-plate = "wifi_plate.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wifi_plate"]
