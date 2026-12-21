@@ -163,7 +163,7 @@ class WifiConfig:
 @dataclass(frozen=True)
 class ValidationReport:
     config: WifiConfig
-    tag: NFCTagSpec
+    tag: NFCTagSpec | None
     qr_payload: str
     qr_payload_bytes: int
     qr_version: int
@@ -174,9 +174,9 @@ class ValidationReport:
     qr_module_size_mm: float
     qr_size_mm: float
     qr_quiet_zone_mm: float
-    nfc_wsc_bytes: int
-    nfc_dual_ndef_bytes: int
-    nfc_user_memory_bytes: int
+    nfc_wsc_bytes: int | None
+    nfc_dual_ndef_bytes: int | None
+    nfc_user_memory_bytes: int | None
     warnings: list[str] = field(default_factory=list)
 
 
@@ -341,7 +341,7 @@ def validate_password(password: str | None, security: SecurityMode) -> list[str]
 
 def validate_wifi_config(
     config: WifiConfig,
-    tag: NFCTagSpec,
+    tag: NFCTagSpec | None,
     inner_canvas_width_mm: float = 76.80,
     target_qr_size_mm: float = 59.40,
     min_module_mm: float = 1.20,
@@ -371,16 +371,17 @@ def validate_wifi_config(
     pw = config.password
     warnings.extend(validate_password(pw, config.security))
 
-    # 5. Physical tag diameter check against plate width
-    max_cavity_dia = inner_canvas_width_mm - 8.0
-    if tag.diameter_mm <= 0 or tag.diameter_mm + 1.1 > max_cavity_dia:
-        raise WifiValidationError(
-            f"Tag diameter {tag.diameter_mm:.1f} mm does not fit safely inside plate canvas ({max_cavity_dia:.1f} mm max)."
-        )
-    if tag.nominal_thickness_mm <= 0 or tag.nominal_thickness_mm > 1.5:
-        raise WifiValidationError(
-            f"Tag thickness {tag.nominal_thickness_mm:.2f} mm out of expected embedded sticker range (0.05-1.50 mm)."
-        )
+    # 5. Physical tag diameter check against plate width (only when NFC tag is enabled)
+    if tag is not None:
+        max_cavity_dia = inner_canvas_width_mm - 8.0
+        if tag.diameter_mm <= 0 or tag.diameter_mm + 1.1 > max_cavity_dia:
+            raise WifiValidationError(
+                f"Tag diameter {tag.diameter_mm:.1f} mm does not fit safely inside plate canvas ({max_cavity_dia:.1f} mm max)."
+            )
+        if tag.nominal_thickness_mm <= 0 or tag.nominal_thickness_mm > 1.5:
+            raise WifiValidationError(
+                f"Tag thickness {tag.nominal_thickness_mm:.2f} mm out of expected embedded sticker range (0.05-1.50 mm)."
+            )
 
     # 6. Combined QR code capacity & physical printability check
     payload = build_wifi_qr_payload(config)
@@ -425,24 +426,29 @@ def validate_wifi_config(
         min_module_mm=min_module_mm,
     )
 
-    # 7. Combined NFC tag memory check
-    wsc_bytes = calculate_wsc_ndef_bytes(config.ssid, pw)
-    dual_bytes = calculate_dual_ndef_bytes(config.ssid, pw, payload)
-    if wsc_bytes > tag.user_memory_bytes:
-        raise WifiValidationError(
-            f"Combined Wi-Fi WSC NDEF record requires {wsc_bytes} bytes, exceeding "
-            f"{tag.name} user memory ({tag.user_memory_bytes} bytes)."
-        )
-    if require_dual_ndef and dual_bytes > tag.user_memory_bytes:
-        raise WifiValidationError(
-            f"Dual NDEF (WSC + WIFI: text) requires {dual_bytes} bytes, exceeding "
-            f"{tag.name} user memory ({tag.user_memory_bytes} bytes)."
-        )
-    if dual_bytes > tag.user_memory_bytes:
-        warnings.append(
-            f"WSC NDEF fits ({wsc_bytes}/{tag.user_memory_bytes} B), but dual WSC+Text NDEF "
-            f"({dual_bytes} B) would exceed {tag.name} memory."
-        )
+    # 7. Combined NFC tag memory check (only when NFC tag is enabled)
+    wsc_bytes: int | None = None
+    dual_bytes: int | None = None
+    tag_mem: int | None = None
+    if tag is not None:
+        wsc_bytes = calculate_wsc_ndef_bytes(config.ssid, pw)
+        dual_bytes = calculate_dual_ndef_bytes(config.ssid, pw, payload)
+        tag_mem = tag.user_memory_bytes
+        if wsc_bytes > tag_mem:
+            raise WifiValidationError(
+                f"Combined Wi-Fi WSC NDEF record requires {wsc_bytes} bytes, exceeding "
+                f"{tag.name} user memory ({tag_mem} bytes)."
+            )
+        if require_dual_ndef and dual_bytes > tag_mem:
+            raise WifiValidationError(
+                f"Dual NDEF (WSC + WIFI: text) requires {dual_bytes} bytes, exceeding "
+                f"{tag.name} user memory ({tag_mem} bytes)."
+            )
+        if dual_bytes > tag_mem:
+            warnings.append(
+                f"WSC NDEF fits ({wsc_bytes}/{tag_mem} B), but dual WSC+Text NDEF "
+                f"({dual_bytes} B) would exceed {tag.name} memory."
+            )
 
     if config.security in (SecurityMode.OWE, SecurityMode.OWE_TRANSITION):
         warnings.append(
@@ -465,6 +471,6 @@ def validate_wifi_config(
         qr_quiet_zone_mm=quiet_zone,
         nfc_wsc_bytes=wsc_bytes,
         nfc_dual_ndef_bytes=dual_bytes,
-        nfc_user_memory_bytes=tag.user_memory_bytes,
+        nfc_user_memory_bytes=tag_mem,
         warnings=warnings,
     )

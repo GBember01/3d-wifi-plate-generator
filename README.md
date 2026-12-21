@@ -98,9 +98,12 @@ Example interactive walkthrough:
    [2] pt-br   Português (Brasil) (WI-FI / SENHA / APROXIME)
   Plaque language [1-2] (default: 1): 1
 
-4. Hardware & Output Options
+4. Embedded NFC Tag
+  Include embedded NFC tag cavity (and NFC badge)? [Y/n]: Y
+
+5. Advanced & Output Options
   Current: Lang=en | NTAG215 Ø25mm×0.3mm | 0.2mm layers | EC-M | STL+3MF+STEP -> out/
-  Customize tag, plate, or output options? [y/N]:
+  Customize advanced tag, plate, or output options? [y/N]:
 
 Proceed? [B]uild 3D models / [C]heck only (exit) / [R]e-enter (default: B): B
 ```

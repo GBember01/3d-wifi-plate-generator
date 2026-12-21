@@ -289,11 +289,18 @@ def run_interactive(
         print("\n3. Plaque Language")
         language = _prompt_language(language, input_fn)
 
-        print("\n4. Hardware & Output Options")
+        print("\n4. Embedded NFC Tag")
+        embed_cavity = _prompt_yes_no(
+            "  Include embedded NFC tag cavity (and NFC badge)?",
+            default=embed_cavity,
+            input_fn=input_fn,
+        )
+
+        print("\n5. Advanced & Output Options")
         cavity_summary = (
             f"{tag_preset.upper()} Ø{tag_diameter:g}mm×{tag_thickness:g}mm"
             if embed_cavity
-            else "No cavity"
+            else "No NFC cavity"
         )
         formats_summary = "STL+3MF+STEP" if export_step else "STL+3MF"
         if preview:
@@ -302,12 +309,14 @@ def run_interactive(
             f"  Current: Lang={language.value} | {cavity_summary} | {layer_height:g}mm layers | "
             f"EC-{ec} | {formats_summary} -> {out_dir}/"
         )
-        if _prompt_yes_no("  Customize tag, plate, or output options?", default=False, input_fn=input_fn):
-            embed_cavity = _prompt_yes_no(
-                "  Include embedded NFC cavity?", default=embed_cavity, input_fn=input_fn
-            )
-            tag_preset = _prompt_tag_preset(tag_preset, input_fn)
+        adv_prompt = (
+            "  Customize advanced tag, plate, or output options?"
+            if embed_cavity
+            else "  Customize advanced plate or output options?"
+        )
+        if _prompt_yes_no(adv_prompt, default=False, input_fn=input_fn):
             if embed_cavity:
+                tag_preset = _prompt_tag_preset(tag_preset, input_fn)
                 tag_diameter = _prompt_float(
                     "  Round tag diameter (mm)", tag_diameter, 5.0, 60.0, input_fn
                 )
@@ -318,11 +327,11 @@ def run_interactive(
                     1.50,
                     input_fn,
                 )
-            require_dual_ndef = _prompt_yes_no(
-                "  Require dual NDEF (WSC + WIFI: text) fit on tag?",
-                default=require_dual_ndef,
-                input_fn=input_fn,
-            )
+                require_dual_ndef = _prompt_yes_no(
+                    "  Require dual NDEF (WSC + WIFI: text) fit on tag?",
+                    default=require_dual_ndef,
+                    input_fn=input_fn,
+                )
             ec = _prompt_ec(ec, input_fn)
             max_qr_version = _prompt_int_optional(
                 "  Max QR version [1-10 or auto]", max_qr_version, 1, 10, input_fn
@@ -374,7 +383,7 @@ def run_interactive(
         try:
             report = validate_wifi_config(
                 config=wifi,
-                tag=tag,
+                tag=tag if embed_cavity else None,
                 inner_canvas_width_mm=plate.inner_canvas_width_mm,
                 target_qr_size_mm=plate.target_qr_size_mm,
                 min_module_mm=plate.min_qr_module_mm,

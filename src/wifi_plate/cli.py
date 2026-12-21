@@ -56,12 +56,15 @@ def print_validation_report(report: ValidationReport, redact_secrets: bool = Fal
         f"QR Geometry   : {report.qr_size_mm:.2f} mm @ {report.qr_module_size_mm:.2f} mm/module "
         f"(quiet zone {report.qr_quiet_zone_mm:.2f} mm)"
     )
-    print(
-        f"NFC Tag       : {report.tag.name} (Ø{report.tag.diameter_mm:.1f} mm, ~{report.tag.nominal_thickness_mm:.2f} mm) | "
-        f"WSC NDEF: {report.nfc_wsc_bytes}/{report.nfc_user_memory_bytes} B | "
-        f"Dual (WSC+Text): {report.nfc_dual_ndef_bytes}/{report.nfc_user_memory_bytes} B"
-    )
-    print(f"NFC WSC Note  : {cfg.security.wsc_auth_label}")
+    if report.tag is not None:
+        print(
+            f"NFC Tag       : {report.tag.name} (Ø{report.tag.diameter_mm:.1f} mm, ~{report.tag.nominal_thickness_mm:.2f} mm) | "
+            f"WSC NDEF: {report.nfc_wsc_bytes}/{report.nfc_user_memory_bytes} B | "
+            f"Dual (WSC+Text): {report.nfc_dual_ndef_bytes}/{report.nfc_user_memory_bytes} B"
+        )
+        print(f"NFC WSC Note  : {cfg.security.wsc_auth_label}")
+    else:
+        print("NFC Tag       : <disabled> (no cavity)")
     for w in report.warnings:
         print(f"WARNING       : {w}")
 
@@ -366,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_only:
             report = validate_wifi_config(
                 config=wifi,
-                tag=tag,
+                tag=tag if plate.embed_cavity else None,
                 inner_canvas_width_mm=plate.inner_canvas_width_mm,
                 target_qr_size_mm=plate.target_qr_size_mm,
                 min_module_mm=plate.min_qr_module_mm,

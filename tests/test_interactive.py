@@ -20,7 +20,8 @@ class InteractiveModeTests(unittest.TestCase):
             "",               # Security default (1 = wpa2-wpa3)
             "",               # Hidden? default N
             "",               # Language default (1 = en)
-            "",               # Customize? default N
+            "",               # Embedded NFC cavity? default Y
+            "",               # Customize advanced? default N
             "c",              # Check only
         ])
         secrets = iter([
@@ -36,6 +37,7 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertEqual(session.wifi.password, "k7!vR#9;pQ~2&mX:4$")
         self.assertFalse(session.wifi.hidden)
         self.assertIs(session.plate.language, Language.EN)
+        self.assertTrue(session.plate.embed_cavity)
         self.assertTrue(session.check_only)
         self.assertEqual(session.tag.name, "NTAG215")
 
@@ -44,7 +46,8 @@ class InteractiveModeTests(unittest.TestCase):
             "LobbyGuest",  # SSID
             "5",           # owe-transition
             "2",           # pt-br
-            "",            # Customize? default N
+            "",            # Embedded NFC cavity? default Y
+            "",            # Customize advanced? default N
             "",            # Proceed default Build
         ])
         session = run_interactive(
@@ -55,7 +58,46 @@ class InteractiveModeTests(unittest.TestCase):
         self.assertIsNone(session.wifi.password)
         self.assertFalse(session.wifi.hidden)
         self.assertIs(session.plate.language, Language.PT_BR)
+        self.assertTrue(session.plate.embed_cavity)
         self.assertFalse(session.check_only)
+
+    def test_no_cavity_skips_all_tag_questions(self) -> None:
+        prompts_seen: list[str] = []
+        inputs = iter([
+            "PlainQRNet",  # SSID
+            "6",           # open
+            "",            # Hidden? default N
+            "",            # Language default en
+            "n",           # Include embedded NFC cavity? NO
+            "y",           # Customize advanced options? YES
+            "L",           # QR error correction
+            "auto",        # Max QR version
+            "0.20",        # Layer height
+            "84",          # Plate width
+            "",            # Output dir default
+            "",            # Filename default
+            "n",           # STEP = no
+            "n",           # Preview = no
+            "c",           # Check only
+        ])
+
+        def recording_input(prompt: str) -> str:
+            prompts_seen.append(prompt)
+            return next(inputs)
+
+        session = run_interactive(
+            input_fn=recording_input,
+            secret_fn=lambda _: self.fail("Open network should not ask for password"),
+        )
+        self.assertFalse(session.plate.embed_cavity)
+        self.assertIsNone(session.report.tag)
+        self.assertIsNone(session.report.nfc_wsc_bytes)
+        # Ensure none of the tag-adjacent questions were asked in advanced mode
+        joined = "\n".join(prompts_seen).lower()
+        self.assertNotIn("tag chip", joined)
+        self.assertNotIn("tag diameter", joined)
+        self.assertNotIn("tag thickness", joined)
+        self.assertNotIn("dual ndef", joined)
 
     def test_validation_retry_on_bad_ssid_and_password_mismatch(self) -> None:
         inputs = iter([
@@ -65,8 +107,8 @@ class InteractiveModeTests(unittest.TestCase):
             "3",             # wpa2
             "y",             # Hidden = yes
             "pt-br",         # Language by name
-            "y",             # Customize = yes
-            "y",             # Cavity = yes
+            "y",             # Embedded NFC cavity = yes (main flow)
+            "y",             # Customize advanced = yes
             "2",             # NTAG213
             "25",            # diameter
             "0.3",           # thickness

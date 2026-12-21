@@ -466,7 +466,7 @@ def build_plate(
     """Validate, build, verify, and export the Wi-Fi QR + NFC plaque."""
     report = validate_wifi_config(
         config=wifi,
-        tag=tag,
+        tag=tag if plate.embed_cavity else None,
         inner_canvas_width_mm=plate.inner_canvas_width_mm,
         target_qr_size_mm=plate.target_qr_size_mm,
         min_module_mm=plate.min_qr_module_mm,
